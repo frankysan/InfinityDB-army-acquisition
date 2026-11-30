@@ -40,6 +40,10 @@ No player-facing changes.
 - **Historical acquisition:** Added a hash-pinned producer handoff acceptance
   check and versioned historical source interface candidate. Consumer
   integration and independent acceptance remain separate.
+- **Historical acquisition:** Added append-only intake of verified direct
+  snapshots into a complete pinned historical archive, without requiring
+  the original backup or Git mirror. Existing evidence and observation
+  indices are retained; repeated ZIP identities reuse the base.
 
 ### Changed
 

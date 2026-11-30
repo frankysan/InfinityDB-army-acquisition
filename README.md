@@ -150,6 +150,21 @@ Use a distinct output path for partial evidence; no existing archive is overwrit
 The verifier checks internal archive integrity, not independently authenticated
 provenance or complete upstream release coverage.
 
+To extend a complete, hash-pinned historical archive with new direct English
+N5 observations without rerunning backup/Git recovery:
+
+```powershell
+python -m tools.history_archive append --base local/data/history/archive/army-history-v1.zip --base-sha256 EXPECTED_DIGEST --direct "local/data/raw/army/JSON YYYYMMDD-HHMMSS.zip" "local/data/manifests/snapshots/JSON YYYYMMDD-HHMMSS.json" --output local/work/history/RUN-ID/army-history-v1.zip
+```
+
+The v1 format is unchanged. Existing observations retain their indices,
+assignments and evidence hashes; new direct observations are appended,
+reusing existing content objects by SHA-256. Repeating an already represented
+ZIP identity reuses the base without writing a replacement or changing its
+original acquisition provenance. The newer acquisition manifest remains with
+its original snapshot pair. The output must not already exist. Run the
+independent handoff acceptance check for each extended archive.
+
 For the historical handoff, run `python -m tools.history_handoff ARCHIVE
 --sha256 EXPECTED_DIGEST --output NEW_RECEIPT` against the explicitly pinned
 complete archive. See [historical source handoff](docs/HISTORY_HANDOFF.md)

@@ -6,7 +6,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from infinity_army_acquisition.history_archive import build_archive, verify_archive
+from infinity_army_acquisition.history_archive import append_direct_snapshots, build_archive, verify_archive
 from infinity_army_acquisition.history_handoff import acceptance
 from infinity_army_acquisition.snapshot_provenance import sha256_file
 from infinity_army_acquisition.history_chronology import chronology
@@ -132,3 +132,54 @@ def test_reject_modified_reconciliation(tmp_path, inputs):
     with pytest.raises(ValueError, match="Reconciled chronology"):
         build_archive(*args, output, mirror=mirror)
     assert not output.exists()
+
+
+def test_append_preserves_prior_observations_and_deduplicates_objects(tmp_path, inputs):
+    args, mirror = inputs
+    base = tmp_path / "base.zip"
+    old = build_archive(*args, base, mirror=mirror)
+    pin = sha256_file(base)
+    direct, manifest = args[-1][0]
+    repeated = tmp_path / "repeated.zip"
+    assert append_direct_snapshots(base, pin, [(direct, manifest)], repeated) == (base, old)
+    assert not repeated.exists()
+
+    incoming = tmp_path / "incoming.zip"
+    with ZipFile(direct) as source, ZipFile(incoming, "w") as target:
+        for name in source.namelist():
+            raw = source.read(name)
+            if name != "metadata.json":
+                body = json.loads(raw)
+                body["version"] = "7.26329.479"
+                raw = json.dumps(body).encode()
+            target.writestr(name, raw)
+    provenance = incoming.with_suffix(".json")
+    write_inventory(build_snapshot_manifest(
+        incoming, snapshot_type="army", acquired_at=datetime(2026, 11, 26, tzinfo=timezone.utc),
+        source_url="https://api.corvusbelli.com/army", document_count=2,
+        project_root=tmp_path, language="en", source_data_changed_on=date(2026, 11, 25),
+    ), provenance)
+    output = tmp_path / "extended.zip"
+    path, result = append_direct_snapshots(
+        base, pin, [(incoming, provenance), (direct, manifest), (incoming, provenance)], output,
+    )
+    assert path == output
+    assert sha256_file(base) == pin
+    assert result["observations"][:len(old["observations"])] == old["observations"]
+    assert len(result["observations"]) == len(old["observations"]) + 2
+    assert len(result["objects"]) == len(old["objects"]) + 1
+    assert all(result["evidence"][key] == value for key, value in old["evidence"].items())
+    assert result["sourceScope"]["directSnapshots"][:1] == old["sourceScope"]["directSnapshots"]
+    assert acceptance(output, sha256_file(output))["summary"]["assignedSameDayGroups"] == 1
+    another = tmp_path / "another.zip"
+    assert append_direct_snapshots(output, sha256_file(output), [(incoming, provenance)], another) == (
+        output, result,
+    )
+    assert not another.exists()
+    with pytest.raises(ValueError, match="base SHA-256"):
+        append_direct_snapshots(base, "0" * 64, [(incoming, provenance)], another)
+    with pytest.raises(FileExistsError):
+        append_direct_snapshots(base, pin, [(incoming, provenance)], output)
+    with pytest.raises(ValueError):
+        append_direct_snapshots(base, pin, [(incoming, manifest)], another)
+    assert not another.exists()

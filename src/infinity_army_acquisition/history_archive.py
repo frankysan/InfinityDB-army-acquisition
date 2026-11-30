@@ -295,6 +295,98 @@ def build_archive(backup: Path, inventory: Path, chronology_path: Path, recovery
     return index
 
 
+def append_direct_snapshots(
+    base: Path, expected_sha256: str, direct_pairs: list[tuple[Path, Path]], output: Path,
+) -> tuple[Path, dict]:
+    """Extend a complete pinned v1 corpus without repeating backup/Git recovery.
+
+    Existing observations and evidence retain their exact positions and bytes.
+    Repeated direct ZIP identities do not create another history endpoint.
+    """
+    if not HEX.fullmatch(expected_sha256) or sha256_file(base) != expected_sha256:
+        raise ValueError("Historical base SHA-256 mismatch")
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(f"Historical archive output already exists: {output}")
+    if not direct_pairs:
+        raise ValueError("Select at least one direct snapshot")
+    index = verify_archive(base)
+    known = {row["archiveSha256"] for row in index["sourceScope"]["directSnapshots"]}
+    additions = []
+    for archive, manifest in sorted(direct_pairs, key=lambda pair: (pair[0].name, str(pair[0]))):
+        identity, rows, _ = direct_snapshot(archive, manifest)
+        if identity["archiveSha256"] in known:
+            continue
+        known.add(identity["archiveSha256"])
+        additions.append((archive, manifest, identity, rows))
+    if sha256_file(base) != expected_sha256:
+        raise ValueError("Historical base changed during selection")
+    if not additions:
+        return base, index
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        dir=output.parent, prefix=".army-history-", delete=False,
+    ) as handle:
+        staged = Path(handle.name)
+    try:
+        with ZipFile(base) as source, ZipFile(staged, "w") as target:
+            writer = ArchiveWriter(target)
+            for digest, size in index["objects"].items():
+                writer.put(source.read(object_member(digest)), digest, size)
+            for name, digest in index["evidence"].items():
+                raw = source.read(name)
+                if sha256(raw) != digest:
+                    raise ValueError("Historical base evidence changed")
+                writer.add_evidence(Path(name).stem, raw)
+            observations = list(index["observations"])
+            direct = list(index["sourceScope"]["directSnapshots"])
+            for archive, manifest, identity, rows in additions:
+                raw = manifest.read_bytes()
+                if sha256(raw) != identity["manifestSha256"]:
+                    raise ValueError("Direct manifest changed during append")
+                writer.add_evidence(f"direct-{identity['archiveSha256']}", raw)
+                direct.append(identity)
+                with ZipFile(archive) as incoming:
+                    metadata_raw = incoming.read("metadata.json")
+                    metadata_hash = sha256(metadata_raw)
+                    writer.put(metadata_raw, metadata_hash, len(metadata_raw))
+                    observations.append({
+                        "sourceType": "direct-api", "sourceArchiveSha256": identity["archiveSha256"],
+                        "member": "metadata.json", "kind": "metadata", "edition": "n5",
+                        "sha256": metadata_hash, "sizeBytes": len(metadata_raw), "factionId": None,
+                        "acquiredAt": identity["acquiredAt"],
+                    })
+                    for row in rows:
+                        raw = incoming.read(row["member"])
+                        writer.put(raw, row["sha256"], len(raw))
+                        observations.append({
+                            **row, "sourceType": "direct-api", "kind": "faction", "edition": "n5",
+                            "sourceArchiveSha256": identity["archiveSha256"],
+                            "sizeBytes": len(raw), "identityStatus": "direct-endpoint",
+                            "acquiredAt": identity["acquiredAt"], "metadataSha256": metadata_hash,
+                        })
+                if sha256_file(archive) != identity["archiveSha256"]:
+                    raise ValueError("Direct archive changed during append")
+            extended = {
+                **index,
+                "sourceScope": {**index["sourceScope"], "directSnapshots": direct},
+                "objects": dict(sorted(writer.objects.items())),
+                "evidence": dict(sorted(writer.evidence.items())),
+                "observations": observations,
+                "summary": summarize(observations, writer.objects, {}),
+            }
+            writer.write("index.json", (
+                json.dumps(extended, indent=2, ensure_ascii=False) + "\n"
+            ).encode("utf-8"))
+        verify_archive(staged)
+        if sha256_file(base) != expected_sha256:
+            raise ValueError("Historical base changed during append")
+        os.link(staged, output)
+    finally:
+        staged.unlink(missing_ok=True)
+    return output, extended
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -305,6 +397,12 @@ def main(argv: list[str] | None = None) -> int:
                        metavar=("ZIP", "MANIFEST"))
     build.add_argument("--mirror", type=Path)
     build.add_argument("--allow-partial", action="store_true")
+    append = commands.add_parser("append")
+    append.add_argument("--base", required=True, type=Path)
+    append.add_argument("--base-sha256", required=True)
+    append.add_argument("--direct", nargs=2, action="append", required=True, type=Path,
+                        metavar=("ZIP", "MANIFEST"))
+    append.add_argument("--output", required=True, type=Path)
     verify = commands.add_parser("verify")
     verify.add_argument("archive", type=Path)
     verify.add_argument("--allow-partial", action="store_true")
@@ -315,6 +413,12 @@ def main(argv: list[str] | None = None) -> int:
                                   args.reconciled, args.direct, args.output,
                                   mirror=args.mirror, allow_partial=args.allow_partial)
             output = args.output
+        elif args.command == "append":
+            output, index = append_direct_snapshots(
+                args.base, args.base_sha256, args.direct, args.output,
+            )
+            if output == args.base:
+                print("All selected direct ZIP identities already present; reusing base")
         else:
             index = verify_archive(args.archive, allow_partial=args.allow_partial)
             output = args.archive
