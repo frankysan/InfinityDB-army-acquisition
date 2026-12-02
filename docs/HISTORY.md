@@ -75,8 +75,9 @@ responses (58 direct matches, 1,291 inferred); 23 remain unresolved, including
 16 under the historically colliding contracted-back-up folder, three N4
 winterfor documents and four CodeOne documents. The 117 same-day unordered
 groups require further evidence before deriving within-day changes. The private
-report retains all observations and hashes. The standalone pytest execution
-route remains blocked through MCP (AI-0003); run the repository suite locally.
+report retains all observations and hashes. The native standalone pytest profile
+remains blocked (AI-0003); the tracked offline adapter works through authenticated
+MCP. See [development guidance](DEVELOPMENT.md) for the current procedure.
 
 ## Git-backed recovery v1
 

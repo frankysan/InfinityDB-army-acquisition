@@ -48,12 +48,49 @@ python -m pytest -q
 Keep the default suite hermetic: mocked HTTP responses, temporary ZIPs and
 synthetic local Git fixtures only, with no live API, private snapshots or sibling
 checkout. Git-backed tests require Git and do not clone from a network.
-The workspace test adapter `python -m tools.run_checks` runs the same pytest suite. Extend focused
+The workspace test adapter `python -m tools.run_checks` runs the same pytest suite.
+Supply one to eight distinct whole test paths (for example
+`python -m tools.run_checks tests/test_history_archive.py tests/test_snapshot_manifest_publication.py`)
+for a focused run; omit them for the full suite. Extend focused
 tests for successful archive/manifest round trips and negative paths:
 inconsistent responses, malformed payloads, unsafe/duplicate/case-colliding
 members, invalid dates, incomplete publication and source-hash mismatch.
 The hosted workflow runs these checks on Windows, Ubuntu and macOS with
 Python 3.11. Report the local result separately from hosted CI status.
+
+### Authenticated MCP workflow
+
+At session start inspect the authorized checkout and discover the current gateway
+capabilities and client schemas. Discovery is not execution acceptance. Prefer
+native test jobs with coherent `targets`, bounded `wait_seconds=10`, structured
+`test_outcome` and compact output when the repository/profile supports them.
+The direct pytest profile for this producer still failed authenticated single-
+and multi-module submissions on 2026-12-02 (AI-0003). Use the validated fallback
+rather than repeatedly retrying that route:
+
+- Launch `start_script_job(repository="InfinityDB-army-acquisition",
+  module="tools.run_checks", args=[...])` once for independent focused modules,
+  or with empty args for the full suite. Preserve isolation when required.
+- Poll the same job with its returned cursor; request compact output if eligible.
+  The observed adapter returned original output without structured test outcomes.
+  Positive terminal waits are limited to supported native test profiles; do not
+  assume the generic adapter qualifies. Preserve job ID, exit status, actual
+  test counts and original output; recover raw evidence without rerunning.
+- Use tracked historical adapters for deliberate offline operations. Keep exact
+  source selection, exclusive outputs and independent verification intact.
+  Do not repeat historical recovery just to inspect already verified evidence.
+- Use `verify_workspace_files` for explicitly selected archive/manifest or
+  archive/receipt sets. Supply independent expected SHA-256 values where known;
+  a measured hash alone is not a match. Map returned indices to the inputs and
+  retry only failed/incomplete entries. This byte check does not replace strict
+  source-format acceptance or consumer verification. Prefer bounded ZIP member
+  inspection over extracting or transferring entire archives for inspection.
+- No application preview, browser, image pipeline or database orchestration is
+  needed for this standalone producer. Keep ordinary local CLI and CI usable.
+
+See AI-0003 and AI-0004 for downstream measurements and remaining limitations.
+Remote worker execution is not accepted here merely because the gateway
+advertises it; require a separately authorized checkout, commit pin and result.
 
 Live `infinity-army-snapshot` acquisition is a deliberate, networked
 operator action. Its new defaults target the standalone checkout's

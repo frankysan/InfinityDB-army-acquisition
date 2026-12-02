@@ -138,3 +138,59 @@ Use one improvement per entry:
   mount or import workflow for external bare repositories; retain path
   isolation by default. The archive builder supports a local operator command
   and an explicit partial mode, not a bypass of the workspace restriction.
+  Reassessed 2026-12-02 at producer HEAD
+  `9435d7f7d46ff37221519b97d2565b87d40d3b34`: authenticated native pytest
+  requests for a single tracked test module and two whole tracked modules both
+  returned `validation_unknown` (request IDs 3d48fcc4419d43d686f7ae4fe1237795
+  and 7c3948a6b72e4ef2ad1cd8e5d2baa82f). The unchanged standalone adapter
+  passed 85 tests and 7 subtests (job d89b01a2fbf04370be61b9261adff6e2).
+  Keep live acquisition separate; its adapter remains proposed. Do not retry
+  external mirror access merely because other capabilities have improved.
+
+  **Upstream acceptance request:** Support the standalone tracked pytest
+  profile (or an explicitly registered equivalent) without assuming the main
+  InfinityDB `--stage test` CLI. Generic script execution works, but lacks
+  the observed native test selectors/outcome response and supported bounded
+  waits. Preserve repository allowlists, tracked whole-module checks, argument
+  validation, offline execution and exit-code/raw-log semantics.
+  Acceptance: authenticated single-module and two-module runs against this
+  producer return normalized selectors, correct terminal test counts and
+  raw/compact cursor behavior, with a successful bounded wait, and match the
+  existing standalone adapter results. Invalid or escaping selectors must
+  remain rejected. No broader arbitrary command execution or external path
+  access is requested.
+
+### AI-0004 — Batch focused producer tests and handoff identity checks
+
+- **Date:** 2026-12-02
+- **Status:** implemented
+- **Affected files or instructions:** `tools/run_checks.py`, its tests,
+  `docs/DEVELOPMENT.md`, `docs/HISTORY.md`, snapshot handoff skill.
+- **Observations:** Authenticated native pytest requests failed (AI-0003).
+  On the actual checkout the updated adapter ran archive and manifest
+  publication modules separately and together. Both modes passed 14 tests
+  and 7 subtests. Separate jobs (760e8401e0094490a7cd6d797c27edb6,
+  5eb402662c124d869a1298bd76bc6101) took 21.740 s summed client
+  submission-to-terminal time, 2 launches, 3 polls, 5.71 s summed job
+  duration and 2,871 inner response characters. The combined job
+  (e384231775e144f9b569fc9182cd0867) took 9.496 s, 1 launch, 2 polls,
+  4.03 s job duration and 1,783 inner response characters. One sequential
+  comparison, separate first, no cache control; client call timing excludes
+  agent reasoning and is not end-to-end conversational latency.
+  A single authenticated hash-verification request for the reference historical
+  ZIP, receipt, direct ZIP and manifest hashed 39,123,226 bytes in 11.345 s
+  client time, with two independently pinned matches and two measurements.
+  The existing receipt also states the measured direct manifest hash. No
+  archive contents were transferred and no existing artifact was modified.
+- **Proposed improvement:** Allow up to eight distinct whole test modules in
+  the existing offline adapter. Preserve full-suite default and ordinary
+  local operation. Batch immutable artifact identity checks; retain strict
+  acceptance and independent consumer validation.
+- **Expected benefit:** Observed reduction of one launch, one poll and about
+  12.24 s in the paired focused test comparison; generalization and complete
+  agent workflow savings remain unmeasured. Multi-file verification uses
+  one request instead of four individual requests; latency comparison
+  against individual calls was not performed.
+- **Disposition:** Implemented in this change. Prefer native profiles once
+  AI-0003 passes downstream acceptance; keep the standalone adapter for local
+  reproducibility. No preview infrastructure or new orchestration required.

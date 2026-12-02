@@ -17,7 +17,7 @@ description: "Domain-specific procedure for army snapshot and consumer handoff i
 3. Preserve source bytes and enforce the two-request coherence check. Treat missing factions, changed responses, duplicate/case-colliding paths, unrecognized dates and partial writes as explicit failures.
 4. Keep deterministic ZIP byte identity, logical-content hash and exact archive hash independently testable. Do not normalize Army semantics or edit the consumer database.
 5. When a handoff changes, pin the consuming InfinityDB commit and compare the `resolve_army_snapshot` contract, including legacy manifests and negative mismatches. A producer success alone does not pass this downstream gate.
-6. Add focused hermetic source-format and artifact tests; run the standalone pytest suite and record any consumer test that remains blocked with its exact revision/input and trigger.
+6. Add focused hermetic source-format and artifact tests; batch independent whole test modules through the verified [MCP workflow](../../../docs/DEVELOPMENT.md#authenticated-mcp-workflow), then run the standalone pytest suite. Record any consumer test that remains blocked with its exact revision/input and trigger. For existing handoff artifacts, batch exact hash verification against independently supplied pins before reusing prior acceptance evidence; hashes alone do not establish format or consumer acceptance.
 7. Update the README for operator-visible CLI changes and the changelog for substantive outcomes. Report producer SHA, source/format versions, actual checks, input/output identity and unresolved downstream work.
 
 Do not acquire live data, publish raw Army artifacts, or modify sibling repositories without explicit authorization.
